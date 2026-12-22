@@ -1,9 +1,14 @@
 use std::{ffi::c_void, mem::size_of, ptr::null_mut};
-use windows_sys::Win32::{Foundation::*, Graphics::{Gdi::*, GdiPlus::*}, UI::{Shell::SHCreateMemStream, WindowsAndMessaging::*}};
+use windows_sys::Win32::{
+    Foundation::*,
+    Graphics::{Gdi::*, GdiPlus::*},
+    UI::{Shell::SHCreateMemStream, WindowsAndMessaging::*},
+};
 
 const PARGB32: i32 = 0x000E200B;
 const ASSET_IDLE: &[u8] = include_bytes!("../../assets/mascot/gpt-dragon/layers-v2/body-idle.png");
-const ASSET_HAPPY: &[u8] = include_bytes!("../../assets/mascot/gpt-dragon/layers-v2/body-happy.png");
+const ASSET_HAPPY: &[u8] =
+    include_bytes!("../../assets/mascot/gpt-dragon/layers-v2/body-happy.png");
 const ASSET_WING: &[u8] = include_bytes!("../../assets/mascot/gpt-dragon/layers-v2/wing-left.png");
 
 pub fn wide(s: &str) -> Vec<u16> {
@@ -14,12 +19,17 @@ pub struct GdiPlus(usize);
 impl GdiPlus {
     pub fn start() -> Option<Self> {
         let mut token = 0;
-        let input = GdiplusStartupInput { GdiplusVersion: 1, ..Default::default() };
+        let input = GdiplusStartupInput {
+            GdiplusVersion: 1,
+            ..Default::default()
+        };
         (unsafe { GdiplusStartup(&mut token, &input, null_mut()) } == 0).then_some(Self(token))
     }
 }
 impl Drop for GdiPlus {
-    fn drop(&mut self) { unsafe { GdiplusShutdown(self.0) } }
+    fn drop(&mut self) {
+        unsafe { GdiplusShutdown(self.0) }
+    }
 }
 
 struct Stream(*mut c_void);
@@ -43,10 +53,15 @@ impl Sprite {
     fn load(bytes: &[u8]) -> Option<Self> {
         unsafe {
             let ptr = SHCreateMemStream(bytes.as_ptr(), bytes.len().try_into().ok()?);
-            if ptr.is_null() { return None; }
+            if ptr.is_null() {
+                return None;
+            }
             let stream = Stream(ptr);
             let mut image = null_mut();
-            (GdipCreateBitmapFromStream(ptr, &mut image) == 0).then(|| Self { image, _stream: Some(stream) })
+            (GdipCreateBitmapFromStream(ptr, &mut image) == 0).then(|| Self {
+                image,
+                _stream: Some(stream),
+            })
         }
     }
 
@@ -56,15 +71,27 @@ impl Sprite {
             if GdipCreateBitmapFromScan0(width, height, 0, PARGB32, null_mut(), &mut bitmap) != 0 {
                 return None;
             }
-            let copy = Self { image: bitmap, _stream: None };
+            let copy = Self {
+                image: bitmap,
+                _stream: None,
+            };
             let mut graphics = null_mut();
-            if GdipGetImageGraphicsContext(bitmap.cast(), &mut graphics) != 0 { return None; }
+            if GdipGetImageGraphicsContext(bitmap.cast(), &mut graphics) != 0 {
+                return None;
+            }
             GdipSetInterpolationMode(graphics, InterpolationModeHighQualityBicubic);
             let result = GdipDrawImageRectI(graphics, self.image.cast(), 0, 0, width, height);
             GdipDeleteGraphics(graphics);
-            if result != 0 { return None; }
+            if result != 0 {
+                return None;
+            }
             if dark {
-                let bounds = Rect { X: 0, Y: 0, Width: width, Height: height };
+                let bounds = Rect {
+                    X: 0,
+                    Y: 0,
+                    Width: width,
+                    Height: height,
+                };
                 let mut pixels = BitmapData::default();
                 let flags = (ImageLockModeRead | ImageLockModeWrite) as u32;
                 if GdipBitmapLockBits(bitmap, &bounds, flags, PARGB32, &mut pixels) != 0 {
@@ -72,25 +99,38 @@ impl Sprite {
                 }
                 // Scale the premultiplied RGB channels to 90% while preserving alpha.
                 for row in 0..height {
-                    let start = pixels.Scan0.cast::<u8>().offset(row as isize * pixels.Stride as isize);
-                    for pixel in std::slice::from_raw_parts_mut(start, width as usize * 4).chunks_exact_mut(4) {
+                    let start = pixels
+                        .Scan0
+                        .cast::<u8>()
+                        .offset(row as isize * pixels.Stride as isize);
+                    for pixel in std::slice::from_raw_parts_mut(start, width as usize * 4)
+                        .chunks_exact_mut(4)
+                    {
                         for channel in &mut pixel[..3] {
                             *channel = ((u16::from(*channel) * 9 + 5) / 10) as u8;
                         }
                     }
                 }
-                if GdipBitmapUnlockBits(bitmap, &mut pixels) != 0 { return None; }
+                if GdipBitmapUnlockBits(bitmap, &mut pixels) != 0 {
+                    return None;
+                }
             }
             Some(copy)
         }
     }
 
     fn draw(&self, g: *mut GpGraphics, x: f32, y: f32, w: f32, h: f32) {
-        unsafe { GdipDrawImageRect(g, self.image.cast(), x, y, w, h); }
+        unsafe {
+            GdipDrawImageRect(g, self.image.cast(), x, y, w, h);
+        }
     }
 }
 impl Drop for Sprite {
-    fn drop(&mut self) { unsafe { GdipDisposeImage(self.image.cast()); } }
+    fn drop(&mut self) {
+        unsafe {
+            GdipDisposeImage(self.image.cast());
+        }
+    }
 }
 
 struct ArtLayers {
@@ -115,17 +155,31 @@ impl Art {
                 wing: wing.resized(200, 125, dark)?,
             })
         };
-        Some(Self { light: layers(false)?, dark: layers(true)? })
+        Some(Self {
+            light: layers(false)?,
+            dark: layers(true)?,
+        })
     }
 
-    pub fn draw(&self, g: &Graphics<'_>, y: f32, float: f32, angle: f32, pressed: bool, happy: bool, dark: bool) {
+    pub fn draw(
+        &self,
+        g: &Graphics<'_>,
+        y: f32,
+        float: f32,
+        angle: f32,
+        pressed: bool,
+        happy: bool,
+        dark: bool,
+    ) {
         let layers = if dark { &self.dark } else { &self.light };
         let g = g.0;
         unsafe {
             let mut initial = 0;
             GdipSaveGraphics(g, &mut initial);
             GdipTranslateWorldTransform(g, 110.0, y + 105.0 + float, MatrixOrderPrepend);
-            if pressed { GdipScaleWorldTransform(g, 1.008, 0.990, MatrixOrderPrepend); }
+            if pressed {
+                GdipScaleWorldTransform(g, 1.008, 0.990, MatrixOrderPrepend);
+            }
             let scale = 184.0 / 1254.0;
             let wing_x = -92.0 + 25.0 * scale;
             let wing_y = -92.0 + 865.0 * scale;
@@ -134,7 +188,12 @@ impl Art {
                 let mut state = 0;
                 GdipSaveGraphics(g, &mut state);
                 GdipScaleWorldTransform(g, mirror, 1.0, MatrixOrderPrepend);
-                GdipTranslateWorldTransform(g, wing_x + w * 0.93, wing_y + h * 0.56, MatrixOrderPrepend);
+                GdipTranslateWorldTransform(
+                    g,
+                    wing_x + w * 0.93,
+                    wing_y + h * 0.56,
+                    MatrixOrderPrepend,
+                );
                 GdipRotateWorldTransform(g, angle, MatrixOrderPrepend);
                 layers.wing.draw(g, -w * 0.93, -h * 0.56, w, h);
                 GdipRestoreGraphics(g, state);
@@ -159,10 +218,18 @@ impl Surface {
     pub fn new(w: i32, h: i32) -> Option<Self> {
         unsafe {
             let dc = CreateCompatibleDC(null_mut());
-            if dc.is_null() { return None; }
+            if dc.is_null() {
+                return None;
+            }
             let info = BITMAPINFO {
-                bmiHeader: BITMAPINFOHEADER { biSize: size_of::<BITMAPINFOHEADER>() as u32,
-                    biWidth: w, biHeight: -h, biPlanes: 1, biBitCount: 32, ..Default::default() },
+                bmiHeader: BITMAPINFOHEADER {
+                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
+                    biWidth: w,
+                    biHeight: -h,
+                    biPlanes: 1,
+                    biBitCount: 32,
+                    ..Default::default()
+                },
                 ..Default::default()
             };
             let mut bits = null_mut();
@@ -177,15 +244,31 @@ impl Surface {
                 DeleteDC(dc);
                 return None;
             }
-            Some(Self { dc, dib, previous, bits, size: SIZE { cx: w, cy: h }, text: TextResources::new() })
+            Some(Self {
+                dc,
+                dib,
+                previous,
+                bits,
+                size: SIZE { cx: w, cy: h },
+                text: TextResources::new(),
+            })
         }
     }
 
     pub fn draw(&mut self, scale: f32, paint: impl FnOnce(&Graphics<'_>)) -> bool {
         unsafe {
             let mut target = null_mut();
-            if GdipCreateBitmapFromScan0(self.size.cx, self.size.cy, self.size.cx * 4, PARGB32,
-                self.bits.cast(), &mut target) != 0 { return false; }
+            if GdipCreateBitmapFromScan0(
+                self.size.cx,
+                self.size.cy,
+                self.size.cx * 4,
+                PARGB32,
+                self.bits.cast(),
+                &mut target,
+            ) != 0
+            {
+                return false;
+            }
             let mut g = null_mut();
             let ok = GdipGetImageGraphicsContext(target.cast(), &mut g) == 0;
             if ok {
@@ -203,16 +286,31 @@ impl Surface {
     }
 
     pub fn present(&self, hwnd: HWND, position: POINT) -> bool {
-        let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0,
-            SourceConstantAlpha: 255, AlphaFormat: AC_SRC_ALPHA as u8 };
+        let blend = BLENDFUNCTION {
+            BlendOp: AC_SRC_OVER as u8,
+            BlendFlags: 0,
+            SourceConstantAlpha: 255,
+            AlphaFormat: AC_SRC_ALPHA as u8,
+        };
         unsafe {
-            UpdateLayeredWindow(hwnd, null_mut(), &position, &self.size, self.dc,
-                &POINT::default(), 0, &blend, ULW_ALPHA) != 0
+            UpdateLayeredWindow(
+                hwnd,
+                null_mut(),
+                &position,
+                &self.size,
+                self.dc,
+                &POINT::default(),
+                0,
+                &blend,
+                ULW_ALPHA,
+            ) != 0
         }
     }
 
     pub fn hit(&self, x: i32, y: i32) -> bool {
-        if x < 0 || y < 0 || x >= self.size.cx || y >= self.size.cy { return false; }
+        if x < 0 || y < 0 || x >= self.size.cx || y >= self.size.cy {
+            return false;
+        }
         unsafe { (*self.bits.cast::<u32>().add((y * self.size.cx + x) as usize) >> 24) > 18 }
     }
 }
@@ -237,11 +335,24 @@ struct TextResources {
 }
 impl TextResources {
     fn new() -> Self {
-        let mut text = Self { regular: null_mut(), title: null_mut(), bold: null_mut(), bold_title: null_mut(), centered: null_mut() };
+        let mut text = Self {
+            regular: null_mut(),
+            title: null_mut(),
+            bold: null_mut(),
+            bold_title: null_mut(),
+            centered: null_mut(),
+        };
         unsafe {
             let mut family = null_mut();
-            if GdipCreateFontFamilyFromName(wide("Microsoft YaHei UI").as_ptr(), null_mut(), &mut family) != 0
-                && GdipGetGenericFontFamilySansSerif(&mut family) != 0 { return text; }
+            if GdipCreateFontFamilyFromName(
+                wide("Microsoft YaHei UI").as_ptr(),
+                null_mut(),
+                &mut family,
+            ) != 0
+                && GdipGetGenericFontFamilySansSerif(&mut family) != 0
+            {
+                return text;
+            }
             GdipCreateFont(family, 11.0, FontStyleRegular, UnitPixel, &mut text.regular);
             GdipCreateFont(family, 15.0, FontStyleRegular, UnitPixel, &mut text.title);
             GdipCreateFont(family, 11.0, FontStyleBold, UnitPixel, &mut text.bold);
@@ -262,18 +373,32 @@ impl TextResources {
         } else {
             (self.regular, self.bold)
         };
-        if bold && !heavy.is_null() { heavy } else { regular }
+        if bold && !heavy.is_null() {
+            heavy
+        } else {
+            regular
+        }
     }
 }
 
 impl Drop for TextResources {
     fn drop(&mut self) {
         unsafe {
-            if !self.centered.is_null() { GdipDeleteStringFormat(self.centered); }
-            if !self.regular.is_null() { GdipDeleteFont(self.regular); }
-            if !self.title.is_null() { GdipDeleteFont(self.title); }
-            if !self.bold.is_null() { GdipDeleteFont(self.bold); }
-            if !self.bold_title.is_null() { GdipDeleteFont(self.bold_title); }
+            if !self.centered.is_null() {
+                GdipDeleteStringFormat(self.centered);
+            }
+            if !self.regular.is_null() {
+                GdipDeleteFont(self.regular);
+            }
+            if !self.title.is_null() {
+                GdipDeleteFont(self.title);
+            }
+            if !self.bold.is_null() {
+                GdipDeleteFont(self.bold);
+            }
+            if !self.bold_title.is_null() {
+                GdipDeleteFont(self.bold_title);
+            }
         }
     }
 }
@@ -290,7 +415,15 @@ mod tests {
         let alpha_frame = |surface: &mut Surface, angle| {
             assert!(surface.draw(1.0, |g| {
                 art.draw(g, 90.0, 0.0, angle, false, false, false);
-                g.bubble(1.0, true, (Some(75), "9/24 00:00"), (Some(40), "9/26 00:00"), "演示", false, true);
+                g.bubble(
+                    1.0,
+                    true,
+                    (Some(75), "9/24 00:00"),
+                    (Some(40), "9/26 00:00"),
+                    "演示",
+                    false,
+                    true,
+                );
             }));
             assert!(!surface.hit(0, 0));
             assert!(surface.hit(110, 40));
@@ -300,7 +433,10 @@ mod tests {
                 .map(|(x, y)| surface.hit(x, y))
                 .collect::<Vec<_>>()
         };
-        assert_ne!(alpha_frame(&mut surface, -16.0), alpha_frame(&mut surface, 16.0));
+        assert_ne!(
+            alpha_frame(&mut surface, -16.0),
+            alpha_frame(&mut surface, 16.0)
+        );
     }
 
     #[test]
@@ -310,30 +446,53 @@ mod tests {
         assert!(compact.draw(1.0, |g| g.double_ring(Some(80), Some(60), false)));
         assert!(!compact.hit(0, 0));
         assert!(compact.hit(42, 42));
-        assert_eq!(unsafe { *compact.bits.cast::<u32>().add(4 * 84 + 42) }, 0xFFFFFFFF);
+        assert_eq!(
+            unsafe { *compact.bits.cast::<u32>().add(4 * 84 + 42) },
+            0xFFFFFFFF
+        );
 
         let mut bar = Surface::new(260, 48).unwrap();
         assert!(bar.draw(1.0, |g| g.horizontal(Some(45), Some(20), true)));
         assert!(!bar.hit(0, 0));
         assert!(bar.hit(237, 24));
         assert!(!bar.hit(10, 4));
-        assert_eq!(unsafe { *bar.bits.cast::<u32>().add(24 * 260 + 103) }, 0xFF272037);
+        assert_eq!(
+            unsafe { *bar.bits.cast::<u32>().add(24 * 260 + 103) },
+            0xFF272037
+        );
         assert!(bar.draw(1.0, |g| g.horizontal(Some(45), Some(20), false)));
-        assert_eq!(unsafe { *bar.bits.cast::<u32>().add(24 * 260 + 103) }, 0xFFFFFFFF);
+        assert_eq!(
+            unsafe { *bar.bits.cast::<u32>().add(24 * 260 + 103) },
+            0xFFFFFFFF
+        );
         assert!(compact.draw(1.0, |g| g.double_ring(Some(80), Some(60), true)));
-        assert_eq!(unsafe { *compact.bits.cast::<u32>().add(4 * 84 + 42) }, 0xFF272037);
+        assert_eq!(
+            unsafe { *compact.bits.cast::<u32>().add(4 * 84 + 42) },
+            0xFF272037
+        );
 
         let mut tooltip = Surface::new(220, 90).unwrap();
         for (dark, expected) in [(false, 0xFFFFFFFF), (true, 0xFF272037)] {
             assert!(tooltip.draw(1.0, |g| {
                 g.bubble(1.0, true, (None, "—"), (None, "—"), "", dark, false);
             }));
-            assert_eq!(unsafe { *tooltip.bits.cast::<u32>().add(72 * 220 + 110) }, expected);
+            assert_eq!(
+                unsafe { *tooltip.bits.cast::<u32>().add(72 * 220 + 110) },
+                expected
+            );
         }
 
         let mut detail = Surface::new(220, 140).unwrap();
         assert!(detail.draw(1.0, |g| {
-            g.bubble(1.0, true, (Some(48), "11/24 19:14"), (Some(59), "11/30 10:16"), "今日用量", false, true);
+            g.bubble(
+                1.0,
+                true,
+                (Some(48), "11/24 19:14"),
+                (Some(59), "11/30 10:16"),
+                "今日用量",
+                false,
+                true,
+            );
             g.caption(Some(48), Some(59), false, 106.0, false);
         }));
         let pixels = unsafe { std::slice::from_raw_parts(detail.bits.cast::<u32>(), 220 * 140) };
@@ -341,10 +500,14 @@ mod tests {
             let rows = &pixels[from * 220..to * 220];
             for percent in [48, 59] {
                 let target = quota_color(Some(percent), false);
-                assert!(rows.iter().any(|&pixel| {
-                    [0, 8, 16].iter().all(|shift|
-                        ((pixel >> shift) & 255).abs_diff((target >> shift) & 255) <= 14)
-                }), "missing quota color for {percent}% in rows {from}..{to}");
+                assert!(
+                    rows.iter().any(|&pixel| {
+                        [0, 8, 16].iter().all(|shift| {
+                            ((pixel >> shift) & 255).abs_diff((target >> shift) & 255) <= 14
+                        })
+                    }),
+                    "missing quota color for {percent}% in rows {from}..{to}"
+                );
             }
         }
     }
@@ -364,12 +527,22 @@ impl Graphics<'_> {
     fn panel(&self, width: f32, height: f32, dark: bool) {
         unsafe {
             let mut path = null_mut();
-            if GdipCreatePath(FillModeWinding, &mut path) != 0 { return; }
+            if GdipCreatePath(FillModeWinding, &mut path) != 0 {
+                return;
+            }
             let diameter = height - 2.0;
             if width == height {
                 GdipAddPathEllipse(path, 1.0, 1.0, diameter, diameter);
             } else {
-                GdipAddPathArc(path, width - height + 1.0, 1.0, diameter, diameter, 270.0, 180.0);
+                GdipAddPathArc(
+                    path,
+                    width - height + 1.0,
+                    1.0,
+                    diameter,
+                    diameter,
+                    270.0,
+                    180.0,
+                );
                 GdipAddPathArc(path, 1.0, 1.0, diameter, diameter, 90.0, 180.0);
             }
             GdipClosePathFigure(path);
@@ -379,7 +552,13 @@ impl Graphics<'_> {
                 GdipDeleteBrush(brush.cast());
             }
             let mut pen = null_mut();
-            if GdipCreatePen1(if dark { 0xFF4B4B52 } else { 0xFFDAD4E2 }, 1.0, UnitPixel, &mut pen) == 0 {
+            if GdipCreatePen1(
+                if dark { 0xFF4B4B52 } else { 0xFFDAD4E2 },
+                1.0,
+                UnitPixel,
+                &mut pen,
+            ) == 0
+            {
                 GdipDrawPath(self.0, pen, path);
                 GdipDeletePen(pen);
             }
@@ -405,8 +584,16 @@ impl Graphics<'_> {
         }
         unsafe {
             let mut pen = null_mut();
-            if GdipCreatePen1(if dark { 0xFF4B4B52 } else { 0xFFDAD4E2 }, 1.0, UnitPixel, &mut pen) == 0 {
-                for x in [113.0, 217.0] { GdipDrawLine(self.0, pen, x, 12.0, x, 36.0); }
+            if GdipCreatePen1(
+                if dark { 0xFF4B4B52 } else { 0xFFDAD4E2 },
+                1.0,
+                UnitPixel,
+                &mut pen,
+            ) == 0
+            {
+                for x in [113.0, 217.0] {
+                    GdipDrawLine(self.0, pen, x, 12.0, x, 36.0);
+                }
                 GdipDeletePen(pen);
             }
         }
@@ -426,7 +613,14 @@ impl Graphics<'_> {
                 GdipDrawEllipse(self.0, pen, -3.2, -3.2, 6.4, 6.4);
                 for step in 0..8 {
                     let (sine, cosine) = (step as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
-                    GdipDrawLine(self.0, pen, 5.0 * cosine, 5.0 * sine, 7.1 * cosine, 7.1 * sine);
+                    GdipDrawLine(
+                        self.0,
+                        pen,
+                        5.0 * cosine,
+                        5.0 * sine,
+                        7.1 * cosine,
+                        7.1 * sine,
+                    );
                 }
             } else {
                 let mut path = null_mut();
@@ -444,7 +638,16 @@ impl Graphics<'_> {
         });
     }
 
-    pub fn bubble(&self, top: f32, above: bool, left: (Option<u32>, &str), right: (Option<u32>, &str), footer: &str, dark: bool, mascot: bool) {
+    pub fn bubble(
+        &self,
+        top: f32,
+        above: bool,
+        left: (Option<u32>, &str),
+        right: (Option<u32>, &str),
+        footer: &str,
+        dark: bool,
+        mascot: bool,
+    ) {
         let g = self.0;
         unsafe {
             let mut brush = null_mut();
@@ -453,7 +656,9 @@ impl Graphics<'_> {
             } else {
                 panel_background(dark)
             };
-            if GdipCreateSolidFill(background, &mut brush) != 0 { return; }
+            if GdipCreateSolidFill(background, &mut brush) != 0 {
+                return;
+            }
             let mut path = null_mut();
             if GdipCreatePath(FillModeWinding, &mut path) == 0 {
                 GdipAddPathArc(path, 8.0, top + 1.0, 24.0, 24.0, 180.0, 90.0);
@@ -471,7 +676,13 @@ impl Graphics<'_> {
                 GdipClosePathFigure(path);
                 GdipFillPath(g, brush.cast(), path);
                 let mut pen = null_mut();
-                if GdipCreatePen1(if dark { 0xFFB5A5C5 } else { 0xFFAEA1BD }, 1.7, UnitPixel, &mut pen) == 0 {
+                if GdipCreatePen1(
+                    if dark { 0xFFB5A5C5 } else { 0xFFAEA1BD },
+                    1.7,
+                    UnitPixel,
+                    &mut pen,
+                ) == 0
+                {
                     GdipDrawPath(g, pen, path);
                     GdipDeletePen(pen);
                 }
@@ -489,25 +700,68 @@ impl Graphics<'_> {
         self.text(footer, 10.0, top + 55.0, 200.0, 11.0, purple);
     }
 
-    fn quota_pair(&self, label: &str, percent: Option<u32>, center: f32, top: f32, size: f32, color: u32, dark: bool) {
-        if self.1.centered.is_null() { return; }
+    fn quota_pair(
+        &self,
+        label: &str,
+        percent: Option<u32>,
+        center: f32,
+        top: f32,
+        size: f32,
+        color: u32,
+        dark: bool,
+    ) {
+        if self.1.centered.is_null() {
+            return;
+        }
         let number = percent_text(percent);
         let width = |text: &str, bold| {
             let font = self.1.font(if bold { size } else { 11.0 }, bold);
-            if font.is_null() { return 0.0; }
+            if font.is_null() {
+                return 0.0;
+            }
             let text = wide(text);
-            let rect = RectF { X: 0.0, Y: 0.0, Width: 200.0, Height: size + 12.0 };
+            let rect = RectF {
+                X: 0.0,
+                Y: 0.0,
+                Width: 200.0,
+                Height: size + 12.0,
+            };
             let mut bounds = RectF::default();
-            unsafe { GdipMeasureString(self.0, text.as_ptr(), -1, font, &rect, self.1.centered,
-                &mut bounds, null_mut(), null_mut()); }
+            unsafe {
+                GdipMeasureString(
+                    self.0,
+                    text.as_ptr(),
+                    -1,
+                    font,
+                    &rect,
+                    self.1.centered,
+                    &mut bounds,
+                    null_mut(),
+                    null_mut(),
+                );
+            }
             bounds.Width
         };
         let label_width = width(label, false);
         let number_width = width(&number, true);
         let gap = 3.0;
         let left = center - (label_width + gap + number_width) / 2.0;
-        self.text(label, left - 1.0, top + (size - 11.0) * 0.75, label_width + 2.0, 11.0, color);
-        self.number(percent, left + label_width + gap - 1.0, top, number_width + 2.0, size, dark);
+        self.text(
+            label,
+            left - 1.0,
+            top + (size - 11.0) * 0.75,
+            label_width + 2.0,
+            11.0,
+            color,
+        );
+        self.number(
+            percent,
+            left + label_width + gap - 1.0,
+            top,
+            number_width + 2.0,
+            size,
+            dark,
+        );
     }
 
     pub fn caption(&self, five: Option<u32>, week: Option<u32>, stale: bool, top: f32, dark: bool) {
@@ -537,7 +791,9 @@ impl Graphics<'_> {
         self.quota_pair("5HOUR", five, 73.0, top + 3.0, 11.0, foreground, dark);
         self.text("·", 103.0, top + 3.0, 14.0, 11.0, foreground);
         self.quota_pair("WEEK", week, 146.0, top + 3.0, 11.0, foreground, dark);
-        if stale { self.text("*", 173.0, top + 3.0, 12.0, 11.0, foreground); }
+        if stale {
+            self.text("*", 173.0, top + 3.0, 12.0, 11.0, foreground);
+        }
     }
 
     pub fn ring(&self, center: (f32, f32), radius: f32, percent: Option<u32>, dark: bool) {
@@ -547,12 +803,28 @@ impl Graphics<'_> {
             let mut pen = null_mut();
             let track = if dark { 0xFF423953 } else { 0xFFE4DCEF };
             if GdipCreatePen1(track, 5.0, UnitPixel, &mut pen) == 0 {
-                GdipDrawEllipse(self.0, pen, x - radius, y - radius, 2.0 * radius, 2.0 * radius);
+                GdipDrawEllipse(
+                    self.0,
+                    pen,
+                    x - radius,
+                    y - radius,
+                    2.0 * radius,
+                    2.0 * radius,
+                );
                 if let Some(percent) = percent.filter(|p| *p > 0) {
                     GdipSetPenColor(pen, color);
                     GdipSetPenStartCap(pen, LineCapRound);
                     GdipSetPenEndCap(pen, LineCapRound);
-                    GdipDrawArc(self.0, pen, x - radius, y - radius, 2.0 * radius, 2.0 * radius, -90.0, 3.6 * percent as f32);
+                    GdipDrawArc(
+                        self.0,
+                        pen,
+                        x - radius,
+                        y - radius,
+                        2.0 * radius,
+                        2.0 * radius,
+                        -90.0,
+                        3.6 * percent as f32,
+                    );
                 }
                 GdipDeletePen(pen);
             }
@@ -560,21 +832,52 @@ impl Graphics<'_> {
     }
 
     fn text(&self, text: &str, x: f32, y: f32, w: f32, size: f32, color: u32) {
-        self.draw_text(text, RectF { X: x, Y: y, Width: w, Height: size + 8.0 }, self.1.font(size, false), color);
+        self.draw_text(
+            text,
+            RectF {
+                X: x,
+                Y: y,
+                Width: w,
+                Height: size + 8.0,
+            },
+            self.1.font(size, false),
+            color,
+        );
     }
 
     fn number(&self, percent: Option<u32>, x: f32, y: f32, w: f32, size: f32, dark: bool) {
-        self.draw_text(&percent_text(percent), RectF { X: x, Y: y, Width: w, Height: size + 8.0 },
-            self.1.font(size, true), quota_color(percent, dark));
+        self.draw_text(
+            &percent_text(percent),
+            RectF {
+                X: x,
+                Y: y,
+                Width: w,
+                Height: size + 8.0,
+            },
+            self.1.font(size, true),
+            quota_color(percent, dark),
+        );
     }
 
     fn draw_text(&self, text: &str, rect: RectF, font: *mut GpFont, color: u32) {
-        if font.is_null() || self.1.centered.is_null() { return; }
+        if font.is_null() || self.1.centered.is_null() {
+            return;
+        }
         unsafe {
             let mut brush = null_mut();
-            if GdipCreateSolidFill(color, &mut brush) != 0 { return; }
+            if GdipCreateSolidFill(color, &mut brush) != 0 {
+                return;
+            }
             let text = wide(text);
-            GdipDrawString(self.0, text.as_ptr(), -1, font, &rect, self.1.centered, brush.cast());
+            GdipDrawString(
+                self.0,
+                text.as_ptr(),
+                -1,
+                font,
+                &rect,
+                self.1.centered,
+                brush.cast(),
+            );
             GdipDeleteBrush(brush.cast());
         }
     }

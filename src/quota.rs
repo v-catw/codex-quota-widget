@@ -44,8 +44,20 @@ mod tests {
     #[test]
     fn matches_shared_quota_fixtures() {
         let demo = parse(DEMO).unwrap();
-        assert_eq!(demo.five_hour.unwrap(), Window { remaining: 75, reset_at: Some(1790208000) });
-        assert_eq!(demo.weekly.unwrap(), Window { remaining: 40, reset_at: Some(1790380800) });
+        assert_eq!(
+            demo.five_hour.unwrap(),
+            Window {
+                remaining: 75,
+                reset_at: Some(1790208000)
+            }
+        );
+        assert_eq!(
+            demo.weekly.unwrap(),
+            Window {
+                remaining: 40,
+                reset_at: Some(1790380800)
+            }
+        );
         let empty = parse(include_str!("../testdata/usage-empty-window.json")).unwrap();
         assert_eq!(empty.five_hour, None);
         assert_eq!(empty.weekly, None);
